@@ -124,7 +124,7 @@ button{font:inherit; color:inherit}
 .phone{box-sizing:border-box; border:7px solid #14102A; border-radius:34px; overflow:hidden; background:#14102A; aspect-ratio:900/1948; box-shadow:0 30px 60px -30px rgba(20,16,42,.55)}
 .phone img{display:block; width:100%; height:100%; object-fit:cover; object-position:top; border-radius:27px}
 .phone-short{aspect-ratio:900/1380}
-.phone-guest{aspect-ratio:900/1435}
+.phone-guest{aspect-ratio:660/1044}
 
 /* pierwszy ekran: komputer na całą szerokość, telefon wchodzi na pasek boczny */
 .hero-duo{position:relative; margin:64px 0 0; padding-bottom:48px}
@@ -171,6 +171,9 @@ button{font:inherit; color:inherit}
 .show-txt ul{list-style:none; margin:28px 0 0; padding:0; max-width:48ch}
 .show-txt li{padding:13px 0; border-top:1px solid var(--line); font-size:16px; color:var(--ink)}
 .show-txt li:last-child{border-bottom:1px solid var(--line)}
+.show-pts{list-style:none; margin:32px 0 0; padding:0; display:grid; grid-template-columns:repeat(3,1fr); gap:0 32px}
+.show-pts li{padding:13px 0; border-top:1px solid var(--line); font-size:16px; color:var(--ink)}
+@media (max-width:759px){ .show-pts{grid-template-columns:1fr; margin-top:24px} .show-pts li:last-child{border-bottom:1px solid var(--line)} }
 @media (max-width:900px){
   .show-h{grid-template-columns:1fr; margin-bottom:24px}
   .show-split{grid-template-columns:1fr; gap:28px}
@@ -329,6 +332,12 @@ button{font:inherit; color:inherit}
 .view-f{padding:18px 24px; border-top:1px solid var(--line); font-size:15.5px; color:var(--ink-2); background:#fff}
 @media (max-width:900px){ .roles{grid-template-columns:1fr; gap:40px} .views{position:static} .view-shot{min-height:0} }
 @media (max-width:520px){ .view-shot{padding:20px 12px} .view-shot .phone{width:220px} }
+/* zakładka roli z dwoma ekranami: kadr z komputera + telefon na pierwszym planie */
+.view-shot .shot-tall{max-width:420px}
+.view-duo{position:relative; box-sizing:border-box; width:100%; max-width:560px; padding-bottom:40px}
+.view-shot .view-duo .shot{width:calc(100% - 90px); max-width:none}
+.view-shot .view-duo .phone{position:absolute; right:0; bottom:0; width:170px; z-index:1}
+@media (max-width:520px){ .view-duo{padding-bottom:32px} .view-shot .view-duo .shot{width:calc(100% - 48px)} .view-shot .view-duo .phone{width:128px; border-width:5px; border-radius:26px} }
 
 /* realizacja */
 .flow{display:flex; align-items:center; gap:0; margin-bottom:64px; flex-wrap:wrap}
