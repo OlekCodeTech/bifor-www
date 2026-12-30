@@ -2,7 +2,7 @@
    Piksel reklamowy (Meta Pixel) zapisuje pliki cookies i wysyła Mecie informacje
    o odwiedzinach, dlatego uruchamiamy go dopiero po wyraźnej zgodzie.
    - brak decyzji  -> pokazujemy baner, piksel nie jest ładowany,
-   - „Zgadzam się” -> ładujemy piksel (PageView, a po wysłaniu formularza Lead),
+   - „Zgadzam się” -> ładujemy piksel (PageView, a po wysłaniu formularza Lead albo CompleteRegistration),
    - „Nie zgadzam się” -> nic nie ładujemy; pytamy ponownie po pół roku.
    Decyzję można zmienić w stopce: „Ustawienia cookies”.
    Piksel działa tylko na bifor.pl — na podglądzie i lokalnie baner widać, ale nic nie jest wysyłane. */
@@ -53,9 +53,10 @@
     });
   }
 
-  /* wywołuje formularz po rzeczywistym wysłaniu zgłoszenia */
-  window.biforLead = function () {
-    if (LIVE && loaded && read() === 'tak' && window.fbq) window.fbq('track', 'Lead');
+  /* wywołuje formularz po rzeczywistym wysłaniu zgłoszenia;
+     bez argumentów: Lead (prezentacja), zapis na webinar podaje CompleteRegistration */
+  window.biforLead = function (event, params) {
+    if (LIVE && loaded && read() === 'tak' && window.fbq) window.fbq('track', event || 'Lead', params || {});
   };
 
   /* ---------- baner ---------- */
