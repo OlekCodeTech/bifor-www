@@ -73,7 +73,8 @@ function data_dir(): ?string
 function csv_cell(string $v): string
 {
     $v = trim(preg_replace('/\s*\n\s*/', ' / ', $v) ?? '');
-    if ($v !== '' && strpbrk($v[0], "=+-@\t") !== false) {
+    // numer telefonu z plusem (+48 …) zostaje bez zmian — to nie formuła
+    if ($v !== '' && strpbrk($v[0], "=+-@\t") !== false && !preg_match('/^\+[\d\s()-]+$/', $v)) {
         $v = "'" . $v;
     }
     return '"' . str_replace('"', '""', $v) . '"';
