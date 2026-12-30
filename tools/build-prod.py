@@ -35,6 +35,7 @@ PAGES = {
     "regulamin.html": "/regulamin.html",
     "polityka-prywatnosci.html": "/polityka-prywatnosci.html",
     "polityka-cookies.html": None,
+    "webinar.html": None,  # strona docelowa reklam (zapis na webinar 19.01.2027) — poza indeksem i mapą strony
 }
 
 HTACCESS = r"""# BIFOR — bifor.pl
@@ -59,6 +60,7 @@ RewriteRule ^ https://bifor.pl%{REQUEST_URI} [R=301,L]
 
 # krótkie adresy
 RewriteRule ^(dolacz|kontakt|prezentacja)/?$ /dolacz.html [R=301,L]
+RewriteRule ^webinar/?$ /webinar.html [R=301,L]
 RewriteRule ^regulamin/?$ /regulamin.html [R=301,L]
 RewriteRule ^polityka-prywatnosci/?$ /polityka-prywatnosci.html [R=301,L]
 </IfModule>

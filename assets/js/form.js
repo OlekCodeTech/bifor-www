@@ -1,5 +1,7 @@
-/* BIFOR — formularz „Umów prezentację”
+/* BIFOR — formularze: „Umów prezentację” (dolacz.html) i zapis na webinar (webinar.html)
    Walidacja, antyspam, źródło wejścia, zdarzenia analityczne i wysyłka.
+   Rodzaj formularza podaje atrybut data-form (brak = prezentacja); pola, których
+   dany formularz nie ma, są po prostu pomijane.
    Na bifor.pl zgłoszenie odbiera send.php i wysyła je e-mailem na kontakt@bifor.pl.
    Na podglądzie (GitHub Pages, localhost, plik z dysku) PHP nie działa, więc
    formularz pracuje w trybie pokazowym: niczego nie wysyła i mówi o tym wprost. */
@@ -13,7 +15,10 @@
 
   var form = document.getElementById('joinForm');
   if (!form) return;
-  var track = window.biforTrack || function () {};
+  var KIND = form.getAttribute('data-form') === 'webinar' ? 'webinar' : 'join';
+  var EV = KIND + '_'; // przedrostek zdarzeń analitycznych: join_… albo webinar_…
+  var rawTrack = window.biforTrack || function () {};
+  var track = function (name, params) { rawTrack(name.replace(/^join_/, EV), params); };
   var startedAt = Date.now();
   var started = false, submitted = false, lastField = '';
 
@@ -40,6 +45,8 @@
     website: function (v) { v = v.trim(); return !v || /^(https?:\/\/)?([\w-]+\.)+[a-z]{2,}(\/\S*)?$/i.test(v); },
     consent_rodo: function () { return form.elements.consent_rodo.checked; }
   };
+  // formularz webinaru ma mniej pól — sprawdzamy tylko te, które istnieją
+  Object.keys(rules).forEach(function (name) { if (!form.elements[name]) delete rules[name]; });
 
   function wrap(name) {
     if (name === 'role') return document.getElementById('role-field');
@@ -71,7 +78,7 @@
 
   // kod pocztowy: automatyczny myślnik
   var zip = form.elements.postal_code;
-  zip.addEventListener('input', function () {
+  if (zip) zip.addEventListener('input', function () {
     var d = zip.value.replace(/\D/g, '').slice(0, 5);
     zip.value = d.length > 2 ? d.slice(0, 2) + '-' + d.slice(2) : d;
   });
@@ -84,7 +91,7 @@
   form.elements.consent_rodo.addEventListener('change', function () { check('consent_rodo'); });
 
   var msg = form.elements.message, msgCount = document.getElementById('msgCount');
-  msg.addEventListener('input', function () { msgCount.textContent = msg.value.length + ' / 1000'; });
+  if (msg && msgCount) msg.addEventListener('input', function () { msgCount.textContent = msg.value.length + ' / 1000'; });
 
   form.addEventListener('focusin', function (e) {
     if (e.target.name) lastField = e.target.name;
@@ -108,6 +115,7 @@
   var btn = document.getElementById('submitBtn');
   var lbl = document.getElementById('submitLbl');
   var alertBox = document.getElementById('formAlert');
+  var submitText = lbl.textContent;
 
   function payload() {
     var data = {};
@@ -117,6 +125,7 @@
       if (el.type === 'checkbox') { data[el.name] = el.checked; return; }
       data[el.name] = el.value.trim();
     });
+    data.form = KIND === 'webinar' ? 'webinar' : 'prezentacja';
     data.submitted_at = new Date().toISOString();
     data.fill_seconds = Math.round((Date.now() - startedAt) / 1000);
     return data;
@@ -125,7 +134,7 @@
   function busy(on) {
     btn.disabled = on;
     btn.classList.toggle('busy', on);
-    lbl.textContent = on ? 'Wysyłanie…' : 'Wyślij zgłoszenie';
+    lbl.textContent = on ? 'Wysyłanie…' : submitText;
   }
 
   function success() {
@@ -175,8 +184,12 @@
       : new Promise(function (res) { console.info('[BIFOR] Zgłoszenie (brak FORM_ENDPOINT — nic nie wysłano):', data); setTimeout(res, 900); });
 
     send.then(function () {
-      track('join_form_submit_success', { role: data.role, source: data.utm_source || data.referrer || 'direct', events_per_year: data.events_per_year || '' });
-      if (FORM_ENDPOINT && window.biforLead) window.biforLead(); // piksel Meta: tylko po zgodzie i po prawdziwej wysyłce
+      track('join_form_submit_success', { role: data.role || '', source: data.utm_source || data.referrer || 'direct', events_per_year: data.events_per_year || '' });
+      // piksel Meta: tylko po zgodzie i po prawdziwej wysyłce; zapis na webinar to osobne zdarzenie niż zgłoszenie prezentacji
+      if (FORM_ENDPOINT && window.biforLead) {
+        if (KIND === 'webinar') window.biforLead('CompleteRegistration', { content_name: 'Webinar BIFOR 19.01.2027' });
+        else window.biforLead();
+      }
       success();
     }).catch(function (err) {
       busy(false);

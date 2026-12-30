@@ -1,7 +1,8 @@
 <?php
 declare(strict_types=1);
 
-/* BIFOR — odbiór zgłoszeń z formularza „Umów prezentację” (dolacz.html).
+/* BIFOR — odbiór zgłoszeń z formularzy: „Umów prezentację” (dolacz.html)
+   i zapis na webinar (webinar.html; pole form = "webinar").
    Formularz wysyła JSON metodą POST; skrypt sprawdza dane i wysyła e-mail
    na skrzynkę BIFOR. Niczego nie zapisuje na serwerze poza licznikiem
    zgłoszeń z jednego adresu IP (ochrona przed zalewaniem skrzynki). */
@@ -10,6 +11,8 @@ const MAIL_TO     = 'kontakt@bifor.pl';
 const MAIL_FROM   = 'kontakt@bifor.pl';   // skrzynka w domenie strony — inaczej poczta trafi do spamu
 const RATE_MAX    = 5;                    // tyle zgłoszeń z jednego IP…
 const RATE_WINDOW = 3600;                 // …w ciągu godziny
+const RATE_MAX_WEBINAR = 20;              // zapisy z reklam: wiele osób bywa za jednym adresem operatora
+const WEBINAR_NAME = 'Webinar BIFOR, 19 stycznia 2027';
 const MIN_FILL_S  = 3;                    // szybciej wypełnia tylko bot
 
 date_default_timezone_set('Europe/Warsaw');
@@ -66,6 +69,8 @@ if (!empty($d['company_website']) || (int) ($d['fill_seconds'] ?? 0) < MIN_FILL_
     out(200, ['ok' => true]);
 }
 
+$webinar = ($d['form'] ?? '') === 'webinar';
+
 $first   = clean($d['first_name'] ?? '', 60);
 $last    = clean($d['last_name'] ?? '', 80);
 $email   = clean($d['email'] ?? '', 120);
@@ -109,14 +114,14 @@ if ($errors) {
 
 // limit zgłoszeń z jednego adresu
 $ip   = $_SERVER['REMOTE_ADDR'] ?? 'unknown';
-$file = rtrim(sys_get_temp_dir(), '/\\') . '/bifor_form_' . hash('sha256', $ip) . '.json';
+$file = rtrim(sys_get_temp_dir(), '/\\') . '/bifor_' . ($webinar ? 'webinar' : 'form') . '_' . hash('sha256', $ip) . '.json';
 $now  = time();
 $hits = [];
 if (is_file($file)) {
     $hits = json_decode((string) @file_get_contents($file), true);
     $hits = is_array($hits) ? array_values(array_filter($hits, fn($t) => is_int($t) && $t > $now - RATE_WINDOW)) : [];
 }
-if (count($hits) >= RATE_MAX) {
+if (count($hits) >= ($webinar ? RATE_MAX_WEBINAR : RATE_MAX)) {
     out(429, ['ok' => false, 'error' => 'rate']);
 }
 $hits[] = $now;
@@ -134,7 +139,9 @@ $source  = array_filter([
     'strona wejścia' => clean($d['landing_page'] ?? '', 300),
 ]);
 
-$body  = "Nowe zgłoszenie z formularza „Umów prezentację” na bifor.pl\n\n";
+$body  = $webinar
+    ? "Nowy zapis na webinar na bifor.pl\n" . WEBINAR_NAME . "\n\n"
+    : "Nowe zgłoszenie z formularza „Umów prezentację” na bifor.pl\n\n";
 $body .= $line('Imię i nazwisko', $first . ' ' . $last);
 $body .= $line('E-mail', $email);
 $body .= $line('Telefon', $phone);
@@ -148,15 +155,19 @@ $body .= $line('Wydarzeń rocznie', $events);
 if ($message !== '') {
     $body .= "\nWiadomość:\n" . $message . "\n";
 }
-$body .= "\nZgoda na kontakt w sprawie zgłoszenia: tak\n";
+$body .= $webinar
+    ? "\nZgoda na przetwarzanie danych w celu zapisu na webinar: tak\n"
+    : "\nZgoda na kontakt w sprawie zgłoszenia: tak\n";
 $body .= 'Zgoda na informacje o nowościach BIFOR: ' . (($d['consent_marketing'] ?? false) === true ? 'tak' : 'nie') . "\n";
 $body .= "\n--\nWysłano: " . date('Y-m-d H:i') . "\n";
 foreach ($source as $k => $v) {
     $body .= $k . ': ' . $v . "\n";
 }
-$body .= "Odpowiedz na tę wiadomość, żeby napisać bezpośrednio do zgłaszającego.\n";
+$body .= $webinar
+    ? "Odpowiedz na tę wiadomość, żeby napisać bezpośrednio do zapisanej osoby (np. wysłać link do spotkania).\n"
+    : "Odpowiedz na tę wiadomość, żeby napisać bezpośrednio do zgłaszającego.\n";
 
-$subject = 'Prezentacja BIFOR: ' . $company . ' (' . $first . ' ' . $last . ')';
+$subject = ($webinar ? 'Webinar 19.01.2027 — zapis: ' : 'Prezentacja BIFOR: ') . $company . ' (' . $first . ' ' . $last . ')';
 $headers = implode("\r\n", [
     'From: ' . header_text('BIFOR — formularz') . ' <' . MAIL_FROM . '>',
     'Reply-To: ' . header_text($first . ' ' . $last) . ' <' . $email . '>',

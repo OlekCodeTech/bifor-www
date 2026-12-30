@@ -484,6 +484,14 @@ button{font:inherit; color:inherit}
 .join-aside .ph img{width:100%; height:100%; object-fit:cover}
 @media (max-width:960px){ .join-grid{grid-template-columns:1fr; gap:48px} .join-aside{position:static} .join-aside .ph{display:none} .join{padding-top:48px} }
 
+/* zapis na webinar (webinar.html): wyraźna data nad opisem */
+.wb-when{margin-top:28px; padding:20px 22px; border-radius:12px; background:var(--brand-soft); color:var(--brand-dark); display:flex; flex-direction:column; gap:4px; max-width:360px}
+.wb-when span{font-family:var(--mono); font-size:12.5px; letter-spacing:.04em; text-transform:uppercase}
+.wb-when strong{font-size:clamp(26px,3vw,32px); font-weight:600; letter-spacing:-.03em; line-height:1.15; color:var(--ink)}
+.wb-when small{font-size:15px}
+/* na telefonie formularz ma być od razu pod datą — kroki zostają tylko na szerszych ekranach */
+@media (max-width:960px){ .join-wb .join-grid{gap:32px} .join-wb .next, .join-wb .cta-direct{display:none} .wb-when{max-width:none} }
+
 .form{border-top:1px solid var(--ink)}
 .fs{border:0; margin:0; padding:36px 0; border-bottom:1px solid var(--line); min-width:0}
 .fs::after{content:""; display:block; clear:both}
