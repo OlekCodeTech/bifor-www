@@ -3,9 +3,17 @@ declare(strict_types=1);
 
 /* BIFOR — odbiór zgłoszeń z formularzy: „Umów prezentację” (dolacz.html)
    i zapis na webinar (webinar.html; pole form = "webinar").
-   Formularz wysyła JSON metodą POST; skrypt sprawdza dane i wysyła e-mail
-   na skrzynkę BIFOR. Niczego nie zapisuje na serwerze poza licznikiem
-   zgłoszeń z jednego adresu IP (ochrona przed zalewaniem skrzynki). */
+   Formularz wysyła JSON metodą POST; skrypt sprawdza dane, zapisuje kopię
+   zgłoszenia w pliku CSV na serwerze i wysyła e-mail na skrzynkę BIFOR.
+
+   Kopia zapasowa (na wypadek, gdyby e-mail nie doszedł): katalog „bifor-zgloszenia”
+   obok katalogu strony — poza zasięgiem przeglądarki i poza wdrożeniem z Gita:
+     webinar-2027-01-19.csv  — zapisy na webinar,
+     prezentacje.csv         — zgłoszenia „Umów prezentację”,
+     bledy-wysylki.log       — zgłoszenia zapisane, ale bez wysłanego e-maila.
+   Pliki otwiera Excel (średnik, UTF-8). Zawierają dane osobowe — pobierać
+   przez FTP / menedżer plików OVH i nie przenosić do katalogu strony.
+   Poza tym skrypt trzyma tylko licznik zgłoszeń z jednego adresu IP. */
 
 const MAIL_TO     = 'kontakt@bifor.pl';
 const MAIL_FROM   = 'kontakt@bifor.pl';   // skrzynka w domenie strony — inaczej poczta trafi do spamu
@@ -46,6 +54,46 @@ function header_text(string $v): string
     return '=?UTF-8?B?' . base64_encode($v) . '?=';
 }
 
+/** Katalog kopii zapasowej zgłoszeń (albo null, gdy serwer nie pozwala w nim pisać). */
+function data_dir(): ?string
+{
+    $env = getenv('BIFOR_DATA_DIR'); // test lokalny
+    $dir = is_string($env) && $env !== '' ? $env : dirname(__DIR__) . '/bifor-zgloszenia';
+    if (!is_dir($dir) && !@mkdir($dir, 0700, true)) {
+        return null;
+    }
+    // drugie zabezpieczenie, gdyby katalog nadrzędny był kiedyś wystawiony do sieci
+    if (!is_file($dir . '/.htaccess')) {
+        @file_put_contents($dir . '/.htaccess', "Require all denied\n");
+    }
+    return is_writable($dir) ? $dir : null;
+}
+
+/** Komórka CSV: jedna linia, cudzysłowy, bez możliwości wstrzyknięcia formuły do arkusza. */
+function csv_cell(string $v): string
+{
+    $v = trim(preg_replace('/\s*\n\s*/', ' / ', $v) ?? '');
+    if ($v !== '' && strpbrk($v[0], "=+-@\t") !== false) {
+        $v = "'" . $v;
+    }
+    return '"' . str_replace('"', '""', $v) . '"';
+}
+
+/** Dopisuje wiersz do pliku CSV w katalogu kopii; nowy plik dostaje wiersz nagłówków. */
+function save_row(string $name, array $row): bool
+{
+    $dir = data_dir();
+    if ($dir === null) {
+        return false;
+    }
+    $file = $dir . '/' . $name;
+    $line = implode(';', array_map('csv_cell', array_values($row))) . "\r\n";
+    if (!is_file($file) || filesize($file) === 0) {
+        $line = "\xEF\xBB\xBF" . implode(';', array_map('csv_cell', array_keys($row))) . "\r\n" . $line;
+    }
+    return @file_put_contents($file, $line, FILE_APPEND | LOCK_EX) !== false;
+}
+
 if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
     header('Allow: POST');
     out(405, ['ok' => false, 'error' => 'method']);
@@ -62,6 +110,11 @@ $raw = file_get_contents('php://input', false, null, 0, 20000);
 $d   = json_decode($raw === false ? '' : $raw, true);
 if (!is_array($d)) {
     out(400, ['ok' => false, 'error' => 'json']);
+}
+
+// kontrola po wdrożeniu: czy serwer pozwala zapisywać kopie zgłoszeń (nie zwraca żadnych danych)
+if (($d['check'] ?? '') === 'storage') {
+    out(200, ['ok' => true, 'storage' => data_dir() !== null]);
 }
 
 // pułapka na boty: udajemy sukces, nic nie wysyłamy
@@ -130,14 +183,27 @@ $hits[] = $now;
 // treść wiadomości
 $line = fn(string $label, string $value): string => $value === '' ? '' : $label . ': ' . $value . "\n";
 $address = trim($street . ', ' . trim($zip . ' ' . $city), ', ');
-$source  = array_filter([
+$origin_data = [
     'utm_source'   => clean($d['utm_source'] ?? '', 100),
     'utm_medium'   => clean($d['utm_medium'] ?? '', 100),
     'utm_campaign' => clean($d['utm_campaign'] ?? '', 100),
     'utm_content'  => clean($d['utm_content'] ?? '', 100),
     'skąd'         => clean($d['referrer'] ?? '', 300),
     'strona wejścia' => clean($d['landing_page'] ?? '', 300),
-]);
+];
+$source    = array_filter($origin_data);
+$marketing = ($d['consent_marketing'] ?? false) === true ? 'tak' : 'nie';
+
+// kopia zapasowa — zapisujemy ją PRZED wysyłką, żeby zgłoszenie nie przepadło razem z e-mailem
+$row = ['Data' => date('Y-m-d H:i:s'), 'Imię' => $first, 'Nazwisko' => $last, 'E-mail' => $email, 'Telefon' => $phone, 'Firma / lokal' => $company];
+if (!$webinar) {
+    $row += ['Rola' => $role, 'Adres' => $address, 'Strona' => $website, 'Instagram / Facebook' => $social, 'Wydarzeń rocznie' => $events, 'Wiadomość' => $message];
+}
+$row  += ['Zgoda na nowości' => $marketing] + $origin_data;
+$saved = save_row($webinar ? 'webinar-2027-01-19.csv' : 'prezentacje.csv', $row);
+if (!$saved) {
+    error_log('BIFOR formularz: nie udało się zapisać kopii zgłoszenia od ' . $email);
+}
 
 $body  = $webinar
     ? "Nowy zapis na webinar na bifor.pl\n" . WEBINAR_NAME . "\n\n"
@@ -158,7 +224,7 @@ if ($message !== '') {
 $body .= $webinar
     ? "\nZgoda na przetwarzanie danych w celu zapisu na webinar: tak\n"
     : "\nZgoda na kontakt w sprawie zgłoszenia: tak\n";
-$body .= 'Zgoda na informacje o nowościach BIFOR: ' . (($d['consent_marketing'] ?? false) === true ? 'tak' : 'nie') . "\n";
+$body .= 'Zgoda na informacje o nowościach BIFOR: ' . $marketing . "\n";
 $body .= "\n--\nWysłano: " . date('Y-m-d H:i') . "\n";
 foreach ($source as $k => $v) {
     $body .= $k . ': ' . $v . "\n";
@@ -188,6 +254,15 @@ if (is_string($dry) && $dry !== '') {
 
 if (!$sent) {
     error_log('BIFOR formularz: mail() nie wysłał zgłoszenia od ' . $email);
+    if ($saved) {
+        // zgłoszenie jest bezpieczne w pliku — odnotowujemy, że trzeba je obsłużyć ręcznie
+        @file_put_contents(
+            data_dir() . '/bledy-wysylki.log',
+            date('Y-m-d H:i:s') . ' | ' . ($webinar ? 'webinar' : 'prezentacja') . ' | ' . $email . " | e-mail nie został wysłany\n",
+            FILE_APPEND | LOCK_EX
+        );
+        out(200, ['ok' => true, 'saved' => true, 'mail' => false]);
+    }
     out(500, ['ok' => false, 'error' => 'mail']);
 }
-out(200, ['ok' => true]);
+out(200, ['ok' => true, 'saved' => $saved]);
